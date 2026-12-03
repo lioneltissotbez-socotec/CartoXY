@@ -1,0 +1,618 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#102e2a">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" type="image/png" href="./icons/icon-192.png">
+<link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
+<title>Inspecteur de coordonnées IGN</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+:root{color-scheme:light;--ink:#172b30;--muted:#50676e;--accent:#006750;--line:#d5e0dc;--paper:#f6faf8;font:15px/1.45 system-ui,sans-serif}
+*{box-sizing:border-box}body{margin:0;color:var(--ink);background:var(--paper)}button,input,select{font:inherit}button,select{cursor:pointer}button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #00745c;outline-offset:2px}
+header{display:flex;align-items:center;gap:14px;padding:17px 24px;background:#102e2a;color:#fff}
+.brand{font-size:26px;line-height:1;color:#92e7c8}h1{font-size:clamp(17px,3vw,23px);line-height:1.2;margin:0;font-weight:650}h2{font-size:21px;margin:0}
+main{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(340px,1fr);height:calc(100dvh - 63px);min-height:450px}
+.map-area{position:relative;min-width:0;background:#e2ebe6}
+#map{position:absolute;inset:0;cursor:crosshair}
+.search{position:absolute;z-index:500;top:14px;left:14px;right:14px;max-width:570px}
+form{display:flex;gap:6px;padding:7px;background:#fff;border:1px solid var(--line);border-radius:11px;box-shadow:0 3px 14px #14322922}
+input{width:100%;min-width:0;padding:8px 10px;border:0;border-radius:6px;color:var(--ink)}
+button{border:1px solid var(--line);background:#fff;color:var(--accent);border-radius:7px;padding:6px 10px;font-weight:650}
+button:hover{background:#e8f4ee}form button{background:var(--accent);color:white;border:0}form button:hover{background:#004e3d}
+#results{list-style:none;padding:0;margin:6px 0 0;background:white;max-height:225px;overflow:auto;border-radius:9px;box-shadow:0 5px 16px #14322928}
+#results button{width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:9px 12px}
+#search-status,#map-status{background:#fff;border-radius:7px;padding:7px 10px;margin:5px 0;color:#633f12}
+#map-status{position:absolute;z-index:500;left:14px;right:50px;bottom:34px;width:fit-content}
+.map-tools{position:absolute;z-index:500;bottom:28px;left:14px;right:60px;display:flex;flex-wrap:wrap;gap:6px;align-items:center;pointer-events:none}
+.map-tools>*{pointer-events:auto}
+.layer{background:white;border-radius:8px;border:1px solid var(--line);padding:7px 10px;color:var(--ink);max-width:100%}
+#location-status{flex-basis:100%;margin:0;padding:6px 9px;border-radius:7px;background:white;color:var(--ink);font-size:13px}
+#map-status{bottom:112px}
+aside{overflow:auto;padding:21px 22px 26px;border-left:1px solid var(--line)}.point{color:var(--muted);margin:7px 0 16px;overflow-wrap:anywhere}
+.card{background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px 11px;margin:8px 0;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;align-items:center}
+.card strong{font-size:14px}.card small{display:block;color:var(--muted);font-size:12px}.card code{display:block;font-size:13px;color:var(--ink);overflow-wrap:anywhere;margin-top:3px;white-space:pre-wrap;user-select:all}
+.card button{font-size:13px}.legacy{margin-top:14px}.legacy summary{cursor:pointer;font-weight:650;color:var(--accent)}.note{font-size:12px;color:var(--muted)}
+#reticle{position:absolute;z-index:450;left:50%;top:50%;width:32px;height:32px;transform:translate(-50%,-50%);pointer-events:none;filter:drop-shadow(0 0 2px #172b30)}
+#reticle::before,#reticle::after,#reticle span{content:"";position:absolute;background:white;border-radius:4px;left:50%;top:50%;transform:translate(-50%,-50%)}
+#reticle::before{width:32px;height:2px;mask-image:linear-gradient(to right,#000 32%,transparent 32% 68%,#000 68%)}
+#reticle::after{height:32px;width:2px;mask-image:linear-gradient(to bottom,#000 32%,transparent 32% 68%,#000 68%)}
+#reticle span{width:5px;height:5px}
+.card-actions{display:flex;align-items:center;gap:4px}
+.card-actions .photo-button{font-size:16px;padding:4px 7px;min-width:36px}
+#photo-dialog{width:min(94vw,560px);max-height:90dvh;border:1px solid var(--line);border-radius:12px;padding:16px;color:var(--ink)}
+#photo-dialog::backdrop{background:#102e2aaa}
+#photo-preview{width:100%;max-height:55dvh;object-fit:contain;display:block;margin:10px 0}
+#photo-preview[hidden]{display:none}
+.photo-actions{display:flex;flex-wrap:wrap;gap:6px}
+.photo-actions button{min-height:44px}
+@media(max-width:760px){.card-actions .photo-button{min-width:44px}}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+#mobile-nav{display:none}
+#install{margin-left:auto;white-space:nowrap}
+@media(max-width:760px){
+  body{height:100dvh;display:flex;flex-direction:column;overflow:hidden}
+  header{padding:10px max(12px,env(safe-area-inset-right)) 10px max(12px,env(safe-area-inset-left));padding-top:max(10px,env(safe-area-inset-top));gap:8px;flex-shrink:0}
+  header h1{font-size:clamp(14px,4vw,19px)}
+  #install{padding:6px 8px;min-height:44px;font-size:13px}
+  main{display:block;position:relative;flex:1;height:auto;min-height:0}
+  .map-area,aside{height:100%}
+  aside{padding:14px max(14px,env(safe-area-inset-right)) 14px max(14px,env(safe-area-inset-left));border-left:0;overscroll-behavior:contain}
+  body[data-view="map"] aside,body[data-view="inspector"] .map-area{display:none}
+  .search{left:max(8px,env(safe-area-inset-left));right:max(8px,env(safe-area-inset-right));top:8px}
+  form{padding:4px;gap:4px}
+  form button{font-size:14px}
+  input,select{font-size:16px}
+  #results{max-height:min(185px,32dvh)}
+  #results button,.card button,form button,.layer,#locate{min-height:44px}
+  .leaflet-touch .leaflet-bar a{width:44px;height:44px;line-height:44px}
+  #mobile-nav{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:8px max(12px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));background:white;border-top:1px solid var(--line);flex-shrink:0}
+  #mobile-nav button{min-height:44px}
+  #mobile-nav [aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:white}
+}
+</style>
+</head>
+<body data-view="map">
+<header><span class="brand" aria-hidden="true">⌖</span><h1>Inspecteur de coordonnées IGN</h1><button id="install" type="button" hidden>Installer</button></header>
+<main>
+<section id="map-panel" class="map-area" aria-label="Carte">
+  <div id="map"></div>
+  <div id="reticle" aria-hidden="true" hidden><span></span></div>
+  <div class="search">
+    <form id="search-form" role="search">
+      <label class="sr-only" for="address">Adresse</label>
+      <input id="address" type="search" placeholder="Adresse, commune ou code postal" required minlength="3" autocomplete="off">
+      <button type="submit">Rechercher</button>
+    </form>
+    <p id="search-status" role="status" hidden></p>
+    <ul id="results" aria-label="Adresses trouvées" hidden></ul>
+  </div>
+  <div class="map-tools">
+    <p id="location-status" role="status" hidden></p>
+    <label class="sr-only" for="layer">Fond cartographique</label>
+    <select id="layer" class="layer"><option value="plan">Plan IGN</option><option value="ortho">Vue aérienne IGN</option></select>
+    <button id="locate" type="button">Me localiser</button>
+  </div>
+  <p id="map-status" role="status" hidden></p>
+</section>
+<aside id="inspector-panel" aria-labelledby="inspector">
+  <h2 id="inspector">Coordonnées du point</h2>
+  <p id="point" class="point">Déplacez la carte sous le réticule ou recherchez une adresse.</p>
+  <div id="coordinates"></div>
+  <details id="legacy-details" class="legacy" hidden>
+    <summary>Anciens systèmes Lambert</summary>
+    <p class="note">Conversion NTF indicative par transformation à trois paramètres. Utilisez la zone demandée par votre source et vérifiez sa zone de validité.</p>
+    <div id="legacy"></div>
+  </details>
+  <p id="copy-status" class="sr-only" role="status"></p>
+</aside>
+</main>
+<nav id="mobile-nav" aria-label="Vue de l’application">
+  <button id="show-map" type="button" aria-controls="map-panel" aria-pressed="true">Carte</button>
+  <button id="show-inspector" type="button" aria-controls="inspector-panel" aria-pressed="false">Coordonnées</button>
+</nav>
+<p id="selection-status" role="status" class="sr-only"></p>
+<input id="camera-input" type="file" accept="image/*" capture="environment" hidden>
+<dialog id="photo-dialog" aria-labelledby="photo-title">
+  <h2 id="photo-title">Photo du point</h2>
+  <p id="photo-status" role="status"></p>
+  <img id="photo-preview" alt="Photo annotée du point" hidden>
+  <div class="photo-actions">
+    <button id="photo-share" type="button" hidden>Enregistrer dans les photos</button>
+    <button id="photo-download" type="button" hidden>Télécharger le JPEG</button>
+    <button id="photo-close" type="button">Fermer</button>
+  </div>
+</dialog>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/proj4@2.15.0/dist/proj4.js"></script>
+<script>
+'use strict';
+const byId = id => document.getElementById(id);
+const lambert93 = '+proj=lcc +lat_0=46.5 +lon_0=3 +lat_1=49 +lat_2=44 +x_0=700000 +y_0=6600000 +ellps=GRS80 +units=m';
+const legacySystems = [
+  ['Lambert II étendu', 27572, 46.8, 0.99987742, 600000, 2200000],
+  ['Lambert Nord France (I)', 27561, 49.5, 0.999877341, 600000, 200000],
+  ['Lambert Centre France (II)', 27562, 46.8, 0.99987742, 600000, 200000],
+  ['Lambert Sud France (III)', 27563, 44.1, 0.999877499, 600000, 200000],
+  ['Lambert Corse (IV)', 27564, 42.165, 0.99994471, 234.358, 185861.369],
+  ['Lambert France zone I', 27571, 49.5, 0.999877341, 600000, 1200000],
+  ['Lambert France zone III', 27573, 44.1, 0.999877499, 600000, 3200000],
+  ['Lambert France zone IV', 27574, 42.165, 0.99994471, 234.358, 4185861.369]
+];
+
+function angular(value, axis, seconds) {
+  const direction = axis === 'lat' ? (value < 0 ? 'S' : 'N') : (value < 0 ? 'O' : 'E');
+  const unitsPerDegree = seconds ? 360000 : 60000;
+  const total = Math.round(Math.abs(value) * unitsPerDegree);
+  const degrees = Math.floor(total / unitsPerDegree);
+  const rest = total % unitsPerDegree;
+  if (!seconds) return `${degrees}° ${(rest / 1000).toFixed(3)}′ ${direction}`;
+  return `${degrees}° ${Math.floor(rest / 6000)}′ ${((rest % 6000) / 100).toFixed(2)}″ ${direction}`;
+}
+
+function utmZone(lat, lon) {
+  if (lat >= 56 && lat < 64 && lon >= 3 && lon < 12) return 32;
+  if (lat >= 72 && lat < 84 && lon >= 0 && lon < 42) {
+    if (lon < 9) return 31;
+    if (lon < 21) return 33;
+    if (lon < 33) return 35;
+    return 37;
+  }
+  return Math.min(60, Math.floor((lon + 180) / 6) + 1);
+}
+
+function projectedCard(container, title, caption, projection, lat, lon, digits = 2) {
+  const [x, y] = proj4('EPSG:4326', projection, [lon, lat]);
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+  const pair = `${x.toFixed(digits)}; ${y.toFixed(digits)}`;
+  addCard(container, title, caption, pair);
+}
+
+function addCard(container, title, caption, value) {
+  const card = document.createElement('div');
+  card.className = 'card';
+  const content = document.createElement('div');
+  const name = document.createElement('strong');
+  const description = document.createElement('small');
+  const coordinates = document.createElement('code');
+  const button = document.createElement('button');
+  name.textContent = title;
+  description.textContent = caption;
+  coordinates.textContent = value;
+  button.textContent = 'Copier';
+  button.setAttribute('aria-label', `Copier ${title}`);
+  let reset;
+  button.addEventListener('click', async () => {
+    try {
+      await copyText(value);
+      button.textContent = 'Copié';
+      byId('copy-status').textContent = `${title} copié`;
+    } catch {
+      const selection = window.getSelection();
+      const range = document.createRange();
+      range.selectNodeContents(coordinates);
+      selection.removeAllRanges();
+      selection.addRange(range);
+      button.textContent = 'Sélectionné';
+      byId('copy-status').textContent = 'Utilisez le raccourci de copie du navigateur.';
+    }
+    clearTimeout(reset);
+    reset = setTimeout(() => { button.textContent = 'Copier'; }, 1600);
+  });
+  content.append(name, description, coordinates);
+  const photo = document.createElement('button');
+  photo.type = 'button';
+  photo.className = 'photo-button';
+  photo.textContent = '📷';
+  photo.setAttribute('aria-label', `Photographier le point en ${title}`);
+  const point = inspectedPoint;
+  photo.addEventListener('click', () => takePhoto({title, caption, value, ...point}));
+  const actions = document.createElement('div');
+  actions.className = 'card-actions';
+  actions.append(button, photo);
+  card.append(content, actions);
+  container.append(card);
+}
+
+async function copyText(value) {
+  if (navigator.clipboard) {
+    try {
+      await navigator.clipboard.writeText(value);
+      return;
+    } catch {
+      // Certains navigateurs refusent l’API Clipboard pour les fichiers locaux.
+    }
+  }
+  const field = document.createElement('textarea');
+  const previous = document.activeElement;
+  field.value = value;
+  field.readOnly = true;
+  field.style.cssText = 'position:fixed;left:0;top:0;opacity:0';
+  document.body.append(field);
+  try {
+    field.select();
+    if (!document.execCommand('copy')) throw new Error('Copie indisponible');
+  } finally {
+    field.remove();
+    previous?.focus();
+  }
+}
+
+let inspectedPoint;
+function inspect(lat, lon, label) {
+  inspectedPoint = {lat, lon};
+  byId('point').textContent = label;
+  byId('copy-status').textContent = '';
+  const coordinates = byId('coordinates');
+  const legacy = byId('legacy');
+  coordinates.replaceChildren();
+  legacy.replaceChildren();
+  byId('legacy-details').hidden = true;
+  const latitude = lat.toFixed(7);
+  const longitude = lon.toFixed(7);
+  addCard(coordinates, 'WGS 84 · Degrés décimaux', 'EPSG:4326 · Latitude, longitude', `${latitude}, ${longitude}`);
+  addCard(coordinates, 'WGS 84 · Degrés, minutes, secondes', 'Latitude, longitude', `${angular(lat, 'lat', true)}, ${angular(lon, 'lon', true)}`);
+  addCard(coordinates, 'WGS 84 · Degrés, minutes décimales', 'Latitude, longitude', `${angular(lat, 'lat', false)}, ${angular(lon, 'lon', false)}`);
+  addCard(coordinates, 'GeoJSON', 'Longitude, latitude', `[${longitude}, ${latitude}]`);
+  if (typeof proj4 !== 'function') {
+    const warning = document.createElement('p');
+    warning.className = 'note';
+    warning.textContent = 'Le module de projection est indisponible. Rechargez la page pour afficher les coordonnées en mètres.';
+    coordinates.append(warning);
+    return;
+  }
+  const inMetropolitanBounds = lat >= 41.15 && lat <= 51.56 && lon >= -9.86 && lon <= 10.38;
+  if (inMetropolitanBounds) projectedCard(coordinates, 'Lambert-93', 'EPSG:2154 · X ; Y (m)', lambert93, lat, lon);
+  if (lat >= -80 && lat < 84) {
+    const zone = utmZone(lat, lon);
+    const north = lat >= 0;
+    projectedCard(coordinates, `UTM WGS 84 · Zone ${zone}${north ? 'N' : 'S'}`,
+      `EPSG:${(north ? 32600 : 32700) + zone} · Est ; Nord (m)`,
+      `+proj=utm +zone=${zone} ${north ? '' : '+south'} +datum=WGS84 +units=m`, lat, lon);
+  }
+  if (!inMetropolitanBounds) return;
+  byId('legacy-details').hidden = false;
+  for (const [title, epsg, origin, scale, x, y] of legacySystems) {
+    const definition = `+proj=lcc +lat_0=${origin} +lat_1=${origin} +lon_0=2.337229166667 +k_0=${scale} +x_0=${x} +y_0=${y} +a=6378249.2 +rf=293.466021293627 +towgs84=-168,-60,320 +units=m`;
+    projectedCard(legacy, title, `EPSG:${epsg} · X ; Y (m)`, definition, lat, lon, 0);
+  }
+}
+
+let map, activeLayer;
+const mapStatus = byId('map-status');
+const mapTab = byId('show-map');
+const inspectorTab = byId('show-inspector');
+
+function setView(view) {
+  document.body.dataset.view = view;
+  mapTab.setAttribute('aria-pressed', String(view === 'map'));
+  inspectorTab.setAttribute('aria-pressed', String(view === 'inspector'));
+  if (view === 'map') requestAnimationFrame(() => map?.invalidateSize());
+}
+
+mapTab.addEventListener('click', () => setView('map'));
+inspectorTab.addEventListener('click', () => setView('inspector'));
+function selectPoint(lat, lon, label, zoom = false) {
+  if (map) map.setView([lat, lon], zoom ? 18 : map.getZoom(), {animate: false});
+  showPoint(lat, lon, label);
+}
+
+function showPoint(lat, lon, label) {
+  const normalizedLon = ((lon + 180) % 360 + 360) % 360 - 180;
+  inspect(lat, normalizedLon, label);
+  inspectorTab.textContent = 'Voir les coordonnées';
+}
+
+function inspectCenter() {
+  const {lat, lng} = map.getCenter();
+  showPoint(lat, lng, 'Point sous le réticule');
+}
+
+function ignTiles(layer, format) {
+  return L.tileLayer(`https://data.geopf.fr/wmts?SERVICE=WMTS&VERSION=1.0.0&REQUEST=GetTile&STYLE=normal&TILEMATRIXSET=PM&LAYER=${layer}&FORMAT=${encodeURIComponent(format)}&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}`, {
+    maxNativeZoom: 19, maxZoom: 22, attribution: '© IGN · Géoplateforme'
+  });
+}
+
+if (typeof L === 'undefined') {
+  mapStatus.hidden = false;
+  mapStatus.textContent = 'Le module cartographique est indisponible. La recherche d’adresse reste accessible.';
+  byId('layer').disabled = true;
+} else {
+  map = L.map('map', {zoomControl: false, maxZoom: 22}).setView([46.6, 2.6], 6);
+  L.control.zoom({position: 'bottomright', zoomInTitle: 'Zoom avant', zoomOutTitle: 'Zoom arrière'}).addTo(map);
+  const layers = {
+    plan: ignTiles('GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2', 'image/png'),
+    ortho: ignTiles('ORTHOIMAGERY.ORTHOPHOTOS', 'image/jpeg')
+  };
+  for (const layer of Object.values(layers)) {
+    layer.on('tileerror', () => {
+      if (layer !== activeLayer) return;
+      mapStatus.textContent = 'Fond IGN momentanément indisponible. Essayez l’autre fond ou vérifiez votre connexion.';
+      mapStatus.hidden = false;
+    });
+    layer.on('tileload', () => { if (layer === activeLayer) mapStatus.hidden = true; });
+  }
+  function showLayer() {
+    if (activeLayer) map.removeLayer(activeLayer);
+    mapStatus.hidden = true;
+    activeLayer = layers[byId('layer').value];
+    activeLayer.addTo(map);
+  }
+  byId('layer').addEventListener('change', showLayer);
+  showLayer();
+  byId('reticle').hidden = false;
+  map.on('moveend', inspectCenter);
+  inspectCenter();
+}
+
+const locateButton = byId('locate');
+const locationStatus = byId('location-status');
+
+function showLocationStatus(message) {
+  locationStatus.textContent = message;
+  locationStatus.hidden = !message;
+}
+
+locateButton.addEventListener('click', () => {
+  if (!window.isSecureContext || !navigator.geolocation) {
+    showLocationStatus('La géolocalisation nécessite un navigateur compatible et une page ouverte en HTTPS.');
+    return;
+  }
+  showLocationStatus('Localisation en cours…');
+  locateButton.disabled = true;
+  navigator.geolocation.getCurrentPosition(
+    ({coords}) => {
+      locateButton.disabled = false;
+      const accuracy = Math.ceil(coords.accuracy);
+      showLocationStatus(`Position trouvée · précision estimée à ${accuracy} m`);
+      selectPoint(coords.latitude, coords.longitude, `Ma position · précision estimée à ${accuracy} m`, true);
+    },
+    error => {
+      locateButton.disabled = false;
+      const messages = {
+        1: 'Accès à la position refusé. Autorisez la localisation dans le navigateur ou les réglages du téléphone.',
+        2: 'Position indisponible. Vérifiez que la localisation est activée sur votre appareil.',
+        3: 'La localisation prend trop de temps. Réessayez.'
+      };
+      showLocationStatus(messages[error.code] || 'Impossible de déterminer votre position.');
+    },
+    {enableHighAccuracy: true, timeout: 15000, maximumAge: 0}
+  );
+});
+
+const address = byId('address');
+const results = byId('results');
+const searchStatus = byId('search-status');
+let searchRequest;
+function showSearchStatus(message) {
+  searchStatus.textContent = message;
+  searchStatus.hidden = !message;
+}
+address.addEventListener('input', () => {
+  searchRequest?.abort();
+  results.hidden = true;
+  showSearchStatus('');
+});
+byId('search-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  const query = address.value.trim();
+  if (query.length < 3) {
+    showSearchStatus('Saisissez au moins 3 caractères.');
+    return;
+  }
+  searchRequest?.abort();
+  const request = new AbortController();
+  searchRequest = request;
+  const timeout = setTimeout(() => request.abort('timeout'), 12000);
+  results.replaceChildren();
+  results.hidden = true;
+  showSearchStatus('Recherche en cours…');
+  try {
+    const params = new URLSearchParams({q: query, index: 'address', limit: '6'});
+    const response = await fetch(`https://data.geopf.fr/geocodage/search?${params}`, {signal: request.signal});
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const data = await response.json();
+    if (request.signal.aborted) return;
+    for (const feature of data.features || []) {
+      const position = feature.geometry?.coordinates;
+      if (feature.geometry?.type !== 'Point' || !position) continue;
+      const [lon, lat] = position;
+      const label = feature.properties?.label;
+      if (!Number.isFinite(lon) || !Number.isFinite(lat) || Math.abs(lat) > 90 || Math.abs(lon) > 180 || !label) continue;
+      const item = document.createElement('li');
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = label;
+      button.addEventListener('click', () => {
+        address.value = label;
+        results.hidden = true;
+        address.focus();
+        selectPoint(lat, lon, label, true);
+      });
+      item.append(button);
+      results.append(item);
+    }
+    results.hidden = !results.children.length;
+    showSearchStatus(results.hidden ? 'Aucune adresse trouvée. Ajoutez la commune ou le code postal.' : '');
+  } catch {
+    if (!request.signal.aborted || request.signal.reason === 'timeout') {
+      showSearchStatus('Recherche IGN indisponible. Réessayez ou placez le point sur la carte.');
+    }
+  } finally {
+    clearTimeout(timeout);
+  }
+});
+function pointFromLink() {
+  const params = new URLSearchParams(location.search);
+  if (!params.get('lat')?.trim() || !params.get('lon')?.trim()) return;
+  const lat = Number(params.get('lat'));
+  const lon = Number(params.get('lon'));
+  if (!Number.isFinite(lat) || Math.abs(lat) > 85.05112878 ||
+      !Number.isFinite(lon) || Math.abs(lon) > 180) return;
+  selectPoint(lat, lon, 'Point du reportage photo', true);
+}
+pointFromLink();
+
+const cameraInput = byId('camera-input');
+const photoDialog = byId('photo-dialog');
+const photoPreview = byId('photo-preview');
+const photoStatus = byId('photo-status');
+const sharePhoto = byId('photo-share');
+const downloadPhoto = byId('photo-download');
+let photoPoint, photoFile, photoUrl;
+
+function takePhoto(point) {
+  photoPoint = point;
+  cameraInput.value = '';
+  cameraInput.click();
+}
+
+function pointQr(point) {
+  if (typeof qrcode !== 'function' || !/^https?:$/.test(location.protocol)) return null;
+  try {
+    const url = new URL(location.pathname, location.origin);
+    url.searchParams.set('lat', point.lat.toFixed(7));
+    url.searchParams.set('lon', point.lon.toFixed(7));
+    const qr = qrcode(0, 'M');
+    qr.addData(url.href);
+    qr.make();
+    return qr;
+  } catch {
+    return null;
+  }
+}
+
+function drawQr(ctx, qr, x, y, cell) {
+  const count = qr.getModuleCount();
+  const box = (count + 8) * cell;
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(x, y, box, box);
+  ctx.fillStyle = '#000';
+  for (let row = 0; row < count; row++) {
+    for (let col = 0; col < count; col++) {
+      if (qr.isDark(row, col)) ctx.fillRect(x + (col + 4) * cell, y + (row + 4) * cell, cell, cell);
+    }
+  }
+}
+
+async function makeReportPhoto(file, point) {
+  const source = URL.createObjectURL(file);
+  try {
+    const image = new Image();
+    image.src = source;
+    await image.decode();
+    const scale = Math.min(1, 3200 / Math.max(image.naturalWidth, image.naturalHeight));
+    const width = Math.round(image.naturalWidth * scale);
+    const height = Math.round(image.naturalHeight * scale);
+    if (!width || !height) throw new Error('Image vide');
+    const qr = pointQr(point);
+    const canvas = document.createElement('canvas');
+    const padding = Math.max(8, Math.round(width * 0.024));
+    const cell = qr ? Math.max(1, Math.floor(width * 0.25 / (qr.getModuleCount() + 8))) : 0;
+    const qrSize = qr ? (qr.getModuleCount() + 8) * cell : 0;
+    const font = Math.max(10, Math.round(width * 0.031));
+    const lineHeight = Math.ceil(font * 1.34);
+    const band = padding * 2 + Math.max(qrSize, lineHeight * 4);
+    canvas.width = width;
+    canvas.height = height + band;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, width, height);
+    ctx.drawImage(image, 0, 0, width, height);
+    ctx.fillStyle = '#102e2a';
+    ctx.fillRect(0, height, width, band);
+    const textWidth = Math.max(1, width - padding * (qr ? 3 : 2) - qrSize);
+    const lines = point.value.replace('; ', ';\n').replace(' N, ', ' N,\n').replace(' S, ', ' S,\n').split('\n');
+    ctx.fillStyle = '#fff';
+    ctx.textBaseline = 'top';
+    ctx.font = `bold ${font}px system-ui`;
+    ctx.fillText(point.title, padding, height + padding, textWidth);
+    ctx.font = `${font}px system-ui`;
+    ctx.fillText(point.caption, padding, height + padding + lineHeight, textWidth);
+    lines.forEach((line, index) => ctx.fillText(line, padding, height + padding + lineHeight * (index + 2), textWidth));
+    if (qr) drawQr(ctx, qr, width - padding - qrSize, height + padding, cell);
+    const jpeg = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.92));
+    if (!jpeg) throw new Error('Export JPEG indisponible');
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+    return {file: new File([jpeg], `Point-IGN-${stamp}.jpg`, {type: 'image/jpeg'}), hasQr: Boolean(qr)};
+  } finally {
+    URL.revokeObjectURL(source);
+  }
+}
+
+cameraInput.addEventListener('change', async () => {
+  const file = cameraInput.files[0];
+  const point = photoPoint;
+  if (!file || !point) return;
+  photoStatus.textContent = 'Préparation du JPEG…';
+  photoDialog.showModal();
+  try {
+    const report = await makeReportPhoto(file, point);
+    if (!photoDialog.open || photoPoint !== point) return;
+    photoFile = report.file;
+    photoUrl = URL.createObjectURL(photoFile);
+    photoPreview.src = photoUrl;
+    photoPreview.hidden = false;
+    sharePhoto.hidden = !navigator.canShare?.({files: [photoFile]});
+    downloadPhoto.hidden = false;
+    const saveHint = sharePhoto.hidden ? 'Téléchargez le JPEG pour le conserver sur le téléphone.' :
+      'Choisissez l’action d’enregistrement dans le menu du téléphone.';
+    photoStatus.textContent = report.hasQr ? saveHint : `QR indisponible. ${saveHint}`;
+  } catch {
+    photoStatus.textContent = 'Impossible de traiter cette image. Essayez avec une photo JPEG.';
+  }
+});
+sharePhoto.addEventListener('click', async () => {
+  if (!photoFile) return;
+  try {
+    await navigator.share({files: [photoFile]});
+  } catch (error) {
+    if (error.name !== 'AbortError') photoStatus.textContent = 'Partage indisponible. Téléchargez le JPEG.';
+  }
+});
+downloadPhoto.addEventListener('click', () => {
+  if (!photoFile) return;
+  const link = document.createElement('a');
+  link.href = photoUrl;
+  link.download = photoFile.name;
+  link.click();
+});
+byId('photo-close').addEventListener('click', () => photoDialog.close());
+photoDialog.addEventListener('close', () => {
+  if (photoUrl) URL.revokeObjectURL(photoUrl);
+  photoFile = photoUrl = null;
+  photoPreview.removeAttribute('src');
+  photoPreview.hidden = sharePhoto.hidden = downloadPhoto.hidden = true;
+});
+
+let installPrompt;
+const installButton = byId('install');
+window.addEventListener('beforeinstallprompt', event => {
+  event.preventDefault();
+  installPrompt = event;
+  installButton.hidden = false;
+});
+installButton.addEventListener('click', async () => {
+  const prompt = installPrompt;
+  if (!prompt) return;
+  installPrompt = undefined;
+  installButton.hidden = true;
+  try { await prompt.prompt(); }
+  catch { /* Le navigateur peut invalider une invite devenue obsolète. */ }
+});
+window.addEventListener('appinstalled', () => {
+  installPrompt = undefined;
+  installButton.hidden = true;
+});
+if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+  navigator.serviceWorker.register('./sw.js').catch(error => {
+    console.warn('Installation PWA indisponible', error);
+  });
+}
+</script>
+</body>
+</html>
