@@ -1,5 +1,5 @@
 const prefix = `inspecteur-ign:${self.registration.scope}:`;
-const cacheName = `${prefix}v2`;
+const cacheName = `${prefix}v3`;
 const shell = ['./index.html', './install.js', './manifest.webmanifest', './icons/icon-192.png',
   './icons/icon-512.png', './icons/icon-maskable-512.png', './icons/apple-touch-icon.png']
   .map(path => new URL(path, self.registration.scope).href);
