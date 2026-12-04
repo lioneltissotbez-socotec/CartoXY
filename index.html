@@ -32,6 +32,9 @@ button:hover{background:#e8f4ee}form button{background:var(--accent);color:white
 #location-status{flex-basis:100%;margin:0;padding:6px 9px;border-radius:7px;background:white;color:var(--ink);font-size:13px}
 #map-status{bottom:112px}
 aside{overflow:auto;padding:21px 22px 26px;border-left:1px solid var(--line)}.point{color:var(--muted);margin:7px 0 16px;overflow-wrap:anywhere}
+#mission-form{display:flex;gap:6px;margin-top:8px}
+#mission-name{min-width:0;flex:1;font-size:16px}
+#mission-status{margin:8px 0}
 #photo-comment{width:100%;margin:0 0 8px;padding:7px 10px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink);font:inherit;font-size:16px}
 .card{background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px 11px;margin:8px 0;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;align-items:center}
 .card strong{font-size:14px}.card small{display:block;color:var(--muted);font-size:12px}.card code{display:block;font-size:13px;color:var(--ink);overflow-wrap:anywhere;margin-top:3px;white-space:pre-wrap;user-select:all}
@@ -110,6 +113,16 @@ aside{overflow:auto;padding:21px 22px 26px;border-left:1px solid var(--line)}.po
   <p id="point" class="point">Déplacez la carte sous le réticule ou recherchez une adresse.</p>
   <label class="sr-only" for="photo-comment">Commentaire pour la photo</label>
   <input id="photo-comment" type="text" maxlength="160" placeholder="Commentaire pour la photo">
+  <details class="legacy">
+    <summary>Mission photo</summary>
+    <form id="mission-form">
+      <label class="sr-only" for="mission-name">Nom de la mission</label>
+      <input id="mission-name" required maxlength="70" placeholder="Nom de la mission">
+      <button id="mission-create" type="submit">Créer</button>
+    </form>
+    <p id="mission-status" role="status">Chargement de la mission…</p>
+    <button id="mission-export" type="button" disabled>Télécharger le ZIP</button>
+  </details>
   <div id="coordinates"></div>
   <details id="legacy-details" class="legacy" hidden>
     <summary>Anciens systèmes Lambert</summary>
@@ -141,7 +154,7 @@ aside{overflow:auto;padding:21px 22px 26px;border-left:1px solid var(--line)}.po
   </div>
 </dialog>
 <script src="./install.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+<script src="./qrcode.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/proj4@2.15.0/dist/proj4.js"></script>
 <script>
@@ -501,7 +514,7 @@ const downloadPhoto = byId('photo-download');
 let photoPoint, photoFile, photoUrl;
 
 function takePhoto(point) {
-  photoPoint = {...point, comment: byId('photo-comment').value.trim()};
+  photoPoint = {...point, missionId: photoMission.currentId(), comment: byId('photo-comment').value.trim()};
   cameraInput.value = '';
   cameraInput.click();
 }
@@ -569,17 +582,21 @@ async function makeReportPhoto(file, point) {
     const qr = pointQr(point);
     const canvas = document.createElement('canvas');
     const padding = Math.max(8, Math.round(width * 0.024));
-    const cell = qr ? Math.max(1, Math.floor(width * 0.25 / (qr.getModuleCount() + 8))) : 0;
+    const cell = qr ? Math.max(1, Math.ceil(width * 0.50 / (qr.getModuleCount() + 8))) : 0;
     const qrSize = qr ? (qr.getModuleCount() + 8) * cell : 0;
     const font = Math.max(10, Math.round(width * 0.031));
     const lineHeight = Math.ceil(font * 1.34);
-    const detailsHeight = Math.max(qrSize, lineHeight * 4);
     const ctx = canvas.getContext('2d');
+    const textWidth = Math.max(1, width - padding * (qr ? 3 : 2) - qrSize);
+    const labelFont = Math.round(font * 1.65);
+    const labelHeight = Math.ceil(labelFont * 1.2);
+    ctx.font = `bold ${labelFont}px system-ui`;
+    const commentLines = point.comment ? wrapPhotoComment(ctx, point.comment, textWidth) : [];
     ctx.font = `${font}px system-ui`;
-    const commentWidth = Math.max(1, width - padding * 2);
-    const commentLines = point.comment ? wrapPhotoComment(ctx, point.comment, commentWidth) : [];
-    const band = padding * 2 + detailsHeight +
-      (commentLines.length ? padding + commentLines.length * lineHeight : 0);
+    const details = [point.title, point.caption, point.value].flatMap(value =>
+      wrapPhotoComment(ctx, value, textWidth));
+    const labelBlock = commentLines.length ? labelHeight * commentLines.length + padding : 0;
+    const band = padding * 2 + Math.max(qrSize, labelBlock + lineHeight * details.length);
     canvas.width = width;
     canvas.height = height + band;
     ctx.fillStyle = '#fff';
@@ -587,17 +604,16 @@ async function makeReportPhoto(file, point) {
     ctx.drawImage(image, 0, 0, width, height);
     ctx.fillStyle = '#102e2a';
     ctx.fillRect(0, height, width, band);
-    const textWidth = Math.max(1, width - padding * (qr ? 3 : 2) - qrSize);
-    const lines = point.value.replace('; ', ';\n').replace(' N, ', ' N,\n').replace(' S, ', ' S,\n').split('\n');
-    ctx.fillStyle = '#fff';
     ctx.textBaseline = 'top';
-    ctx.font = `bold ${font}px system-ui`;
-    ctx.fillText(point.title, padding, height + padding, textWidth);
-    ctx.font = `${font}px system-ui`;
-    ctx.fillText(point.caption, padding, height + padding + lineHeight, textWidth);
-    lines.forEach((line, index) => ctx.fillText(line, padding, height + padding + lineHeight * (index + 2), textWidth));
+    ctx.fillStyle = '#d6ff9e';
+    ctx.font = `bold ${labelFont}px system-ui`;
     commentLines.forEach((line, index) => {
-      ctx.fillText(line, padding, height + 2 * padding + detailsHeight + index * lineHeight, commentWidth);
+      ctx.fillText(line, padding, height + padding + index * labelHeight, textWidth);
+    });
+    ctx.fillStyle = '#fff';
+    ctx.font = `${font}px system-ui`;
+    details.forEach((line, index) => {
+      ctx.fillText(line, padding, height + padding + labelBlock + index * lineHeight, textWidth);
     });
     if (qr) drawQr(ctx, qr, width - padding - qrSize, height + padding, cell);
     const jpeg = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.92));
@@ -627,6 +643,16 @@ cameraInput.addEventListener('change', async () => {
     const saveHint = sharePhoto.hidden ? 'Téléchargez le JPEG pour le conserver sur le téléphone.' :
       'Choisissez l’action d’enregistrement dans le menu du téléphone.';
     photoStatus.textContent = report.hasQr ? saveHint : `QR indisponible. ${saveHint}`;
+    if (point.missionId) {
+      let message;
+      try {
+        await photoMission.addPhoto(point.missionId, report.file);
+        message = 'Photo ajoutée à la mission.';
+      } catch {
+        message = 'Ajout à la mission impossible. Le JPEG peut être téléchargé séparément.';
+      }
+      if (photoDialog.open && photoPoint === point) photoStatus.textContent += ` ${message}`;
+    }
   } catch {
     photoStatus.textContent = 'Impossible de traiter cette image. Essayez avec une photo JPEG.';
   }
@@ -655,5 +681,7 @@ photoDialog.addEventListener('close', () => {
 });
 
 </script>
+<script src="./jszip.min.js"></script>
+<script src="./mission.js"></script>
 </body>
 </html>
