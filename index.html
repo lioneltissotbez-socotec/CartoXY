@@ -83,10 +83,12 @@ aside{overflow:auto;padding:21px 22px 26px;border-left:1px solid var(--line)}.po
   #mobile-nav button{min-height:44px}
   #mobile-nav [aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:white}
 }
+
+#missions-dialog,#gallery-dialog{width:min(96vw,780px);max-height:92dvh;border:1px solid var(--line);border-radius:14px;padding:18px;color:var(--ink);overflow:auto}#missions-dialog::backdrop,#gallery-dialog::backdrop{background:#102e2aaa}.mission-top{display:flex;justify-content:space-between;align-items:center}.mission-top form,#gallery-dialog form{box-shadow:none;border:0;padding:0}.mission-row{display:block;width:100%;text-align:left;margin:8px 0;padding:12px}.mission-row small{display:block;color:var(--muted);font-weight:400}.mission-row[aria-pressed=true]{border:2px solid var(--accent);background:#e8f4ee}.mission-actions{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}.mission-actions button{min-height:44px}.mission-actions button:disabled{opacity:.45}.danger{color:#a32222}#mission-gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(125px,1fr));gap:8px}#mission-gallery button{min-width:0;padding:5px;overflow-wrap:anywhere}#mission-gallery img{width:100%;height:115px;object-fit:contain;background:#e6eeea}#gallery-full{display:block;max-width:100%;max-height:78dvh;object-fit:contain;margin:auto}#missions-message{position:sticky;bottom:0;background:white;padding:8px}#missions-header{margin-left:auto}.mission-panel{margin-bottom:10px}
 </style>
 </head>
 <body data-view="map">
-<header><span class="brand" aria-hidden="true">⌖</span><h1><a id="home-link" href="?" title="Revenir à la carte en mode relevé">Inspecteur de coordonnées IGN</a></h1><button id="install" type="button" hidden>Installer</button></header>
+<header><span class="brand" aria-hidden="true">⌖</span><h1><a id="home-link" href="?" title="Revenir à la carte en mode relevé">Inspecteur de coordonnées IGN</a></h1><button id="missions-header" type="button">Missions</button><button id="install" type="button" hidden>Installer</button></header>
 <main>
 <section id="map-panel" class="map-area" aria-label="Carte">
   <div id="map"></div>
@@ -113,16 +115,7 @@ aside{overflow:auto;padding:21px 22px 26px;border-left:1px solid var(--line)}.po
   <p id="point" class="point">Déplacez la carte sous le réticule ou recherchez une adresse.</p>
   <label class="sr-only" for="photo-comment">Commentaire pour la photo</label>
   <input id="photo-comment" type="text" maxlength="160" placeholder="Commentaire pour la photo">
-  <details class="legacy">
-    <summary>Mission photo</summary>
-    <form id="mission-form">
-      <label class="sr-only" for="mission-name">Nom de la mission</label>
-      <input id="mission-name" required maxlength="70" placeholder="Nom de la mission">
-      <button id="mission-create" type="submit">Créer</button>
-    </form>
-    <p id="mission-status" role="status">Chargement de la mission…</p>
-    <button id="mission-export" type="button" disabled>Télécharger le ZIP</button>
-  </details>
+  <section class="mission-panel"><p id="mission-status" role="status">Chargement…</p><button id="missions-open" type="button">Gérer les missions</button> <button id="mission-export" type="button">Exporter</button></section>
   <div id="coordinates"></div>
   <details id="legacy-details" class="legacy" hidden>
     <summary>Anciens systèmes Lambert</summary>
@@ -143,7 +136,7 @@ aside{overflow:auto;padding:21px 22px 26px;border-left:1px solid var(--line)}.po
   <p id="install-help"></p>
   <form method="dialog"><button type="submit">Fermer</button></form>
 </dialog>
-<dialog id="photo-dialog" aria-labelledby="photo-title">
+<dialog id="missions-dialog"><div class="mission-top"><h2>Mes missions</h2><form method="dialog"><button>Fermer</button></form></div><p id="storage-info" class="note"></p><button id="storage-persist">Protéger le stockage local</button><form id="mission-form"><input id="mission-name" required maxlength="70" placeholder="Nom ou référence de mission"><button type="submit">Créer</button></form><div id="missions-list"></div><section id="mission-detail" hidden><h2 id="mission-heading"></h2><div class="mission-actions"><button id="mission-resume">Reprendre les relevés</button><button id="mission-prepare">Préparer le ZIP</button><button id="mission-share" disabled>Partager vers OneDrive</button><button id="mission-download" disabled>Télécharger ZIP</button><button id="mission-delete" class="danger">Supprimer</button></div><div id="mission-gallery"></div></section><p id="missions-message" role="status"></p></dialog><dialog id="gallery-dialog"><form method="dialog"><button>Fermer</button></form><img id="gallery-full" alt="Photo de mission"></dialog><dialog id="photo-dialog" aria-labelledby="photo-title">
   <h2 id="photo-title">Photo du point</h2>
   <p id="photo-status" role="status"></p>
   <img id="photo-preview" alt="Photo annotée du point" hidden>
@@ -575,7 +568,7 @@ async function makeReportPhoto(file, point) {
     const image = new Image();
     image.src = source;
     await image.decode();
-    const scale = Math.min(1, 3200 / Math.max(image.naturalWidth, image.naturalHeight));
+    const scale = Math.min(1, 2400 / Math.max(image.naturalWidth, image.naturalHeight));
     const width = Math.round(image.naturalWidth * scale);
     const height = Math.round(image.naturalHeight * scale);
     if (!width || !height) throw new Error('Image vide');
@@ -584,7 +577,7 @@ async function makeReportPhoto(file, point) {
     const padding = Math.max(8, Math.round(width * 0.024));
     const cell = qr ? Math.max(1, Math.ceil(width * 0.50 / (qr.getModuleCount() + 8))) : 0;
     const qrSize = qr ? (qr.getModuleCount() + 8) * cell : 0;
-    const font = Math.max(10, Math.round(width * 0.031));
+    const font = Math.max(10, Math.round(width * 0.045));
     const lineHeight = Math.ceil(font * 1.34);
     const ctx = canvas.getContext('2d');
     const textWidth = Math.max(1, width - padding * (qr ? 3 : 2) - qrSize);
@@ -592,9 +585,8 @@ async function makeReportPhoto(file, point) {
     const labelHeight = Math.ceil(labelFont * 1.2);
     ctx.font = `bold ${labelFont}px system-ui`;
     const commentLines = point.comment ? wrapPhotoComment(ctx, point.comment, textWidth) : [];
-    ctx.font = `${font}px system-ui`;
-    const details = [point.title, point.caption, point.value].flatMap(value =>
-      wrapPhotoComment(ctx, value, textWidth));
+    ctx.font = `bold ${font}px system-ui`;
+    const details = [`Lat. ${point.lat.toFixed(6)}`, `Lon. ${point.lon.toFixed(6)}`, 'WGS 84', ...(point.title.includes('WGS') ? [] : [point.title, point.value])].flatMap(value => wrapPhotoComment(ctx, value, textWidth));
     const labelBlock = commentLines.length ? labelHeight * commentLines.length + padding : 0;
     const band = padding * 2 + Math.max(qrSize, labelBlock + lineHeight * details.length);
     canvas.width = width;
@@ -611,12 +603,12 @@ async function makeReportPhoto(file, point) {
       ctx.fillText(line, padding, height + padding + index * labelHeight, textWidth);
     });
     ctx.fillStyle = '#fff';
-    ctx.font = `${font}px system-ui`;
+    ctx.font = `bold ${font}px system-ui`;
     details.forEach((line, index) => {
       ctx.fillText(line, padding, height + padding + labelBlock + index * lineHeight, textWidth);
     });
     if (qr) drawQr(ctx, qr, width - padding - qrSize, height + padding, cell);
-    const jpeg = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.92));
+    const jpeg = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.86));
     if (!jpeg) throw new Error('Export JPEG indisponible');
     const stamp = new Date().toISOString().replace(/[:.]/g, '-');
     return {file: new File([jpeg], `Point-IGN-${stamp}.jpg`, {type: 'image/jpeg'}), hasQr: Boolean(qr)};
@@ -627,6 +619,7 @@ async function makeReportPhoto(file, point) {
 
 cameraInput.addEventListener('change', async () => {
   const file = cameraInput.files[0];
+  cameraInput.value = "";
   const point = photoPoint;
   if (!file || !point) return;
   photoStatus.textContent = 'Préparation du JPEG…';
@@ -646,7 +639,7 @@ cameraInput.addEventListener('change', async () => {
     if (point.missionId) {
       let message;
       try {
-        await photoMission.addPhoto(point.missionId, report.file);
+        await photoMission.addPhoto(point.missionId, report.file, point);
         message = 'Photo ajoutée à la mission.';
       } catch {
         message = 'Ajout à la mission impossible. Le JPEG peut être téléchargé séparément.';

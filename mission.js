@@ -1,106 +1,30 @@
 const photoMission = (() => {
-  const missionName = byId('mission-name');
-  const missionCreate = byId('mission-create');
-  const missionExport = byId('mission-export');
-  const missionStatus = byId('mission-status');
-  const database = new Promise((resolve, reject) => {
-    const request = indexedDB.open('inspecteur-ign-mission', 1);
-    request.onupgradeneeded = () => request.result.createObjectStore('mission');
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
-  });
-  let activeMission;
-  let exporting = false;
-
-  async function missionTransaction(update) {
-    const db = await database;
-    return new Promise((resolve, reject) => {
-      const transaction = db.transaction('mission', update ? 'readwrite' : 'readonly');
-      const storage = transaction.objectStore('mission');
-      const request = storage.get('active');
-      let result, failure;
-      request.onsuccess = () => {
-        try {
-          result = update ? update(request.result) : request.result;
-          if (update) storage.put(result, 'active');
-        } catch (error) {
-          failure = error;
-          transaction.abort();
-        }
-      };
-      transaction.oncomplete = () => resolve(result);
-      transaction.onabort = () => reject(failure || transaction.error);
-    });
-  }
-
-  function updateMission(mission) {
-    activeMission = mission;
-    missionStatus.textContent = mission
-      ? `${mission.name} · ${mission.photos.length} photo(s)`
-      : 'Aucune mission ouverte.';
-    missionExport.disabled = exporting || !mission?.photos.length;
-  }
-
-  missionTransaction().then(updateMission).catch(() => {
-    missionStatus.textContent = 'Stockage des missions indisponible sur cet appareil.';
-  });
-
-  byId('mission-form').addEventListener('submit', async event => {
-    event.preventDefault();
-    const name = missionName.value.trim();
-    if (!name) return;
-    if (activeMission?.photos.length && !confirm('Remplacer la mission en cours ? Téléchargez son ZIP avant de la remplacer si vous souhaitez la conserver.')) return;
-    const previous = activeMission;
-    missionCreate.disabled = true;
-    try {
-      updateMission(await missionTransaction(current => {
-        if (current?.id !== previous?.id || current?.photos.length !== previous?.photos.length) {
-          throw new Error('La mission a changé. Actualisez la page puis réessayez.');
-        }
-        return {id: crypto.randomUUID(), name, photos: []};
-      }));
-      missionName.value = '';
-    } catch (error) {
-      missionStatus.textContent = error.message || 'Impossible de créer la mission.';
-    } finally {
-      missionCreate.disabled = false;
-    }
-  });
-
-  async function addMissionPhoto(missionId, file) {
-    updateMission(await missionTransaction(current => {
-      if (current?.id !== missionId) throw new Error('La mission a changé.');
-      current.photos.push(file);
-      return current;
-    }));
-  }
-
-  missionExport.addEventListener('click', async () => {
-    exporting = true;
-    missionExport.disabled = true;
-    try {
-      const mission = await missionTransaction();
-      if (!mission?.photos.length) return;
-      const name = mission.name.replace(/[<>:"/\\|?*\x00-\x1f]/g, '-').replace(/[. ]+$/g, '') || 'Mission';
-      const zip = new JSZip();
-      const folder = zip.folder(`Mission-${name}`);
-      for (const [index, photo] of mission.photos.entries()) {
-        folder.file(`${String(index + 1).padStart(3, '0')}-${photo.name}`, photo);
-      }
-      const archive = await zip.generateAsync({type: 'blob'});
-      const url = URL.createObjectURL(archive);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = `Mission-${name}.zip`;
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(url), 30000);
-    } catch {
-      missionStatus.textContent = 'Impossible de préparer le ZIP. Réessayez.';
-    } finally {
-      exporting = false;
-      missionExport.disabled = !activeMission?.photos.length;
-    }
-  });
-
-  return { currentId: () => activeMission?.id, addPhoto: addMissionPhoto };
+ const $=byId, dialog=$('missions-dialog'), status=$('mission-status'), msg=$('missions-message');
+ const dbp=new Promise((ok,no)=>{const r=indexedDB.open('inspecteur-ign-missions-v2',1);r.onupgradeneeded=()=>{r.result.createObjectStore('missions',{keyPath:'id'});r.result.createObjectStore('photos',{keyPath:'id'}).createIndex('mission','mission');};r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error);});
+ let active=null, selected=null, urls=[], prepared=null, busy=false, revision=0;
+ const id=()=>crypto.randomUUID(); const size=n=>`${(n/1048576).toFixed(1)} Mo`;
+ async function tx(stores,mode,fn){const db=await dbp;return new Promise((ok,no)=>{const t=db.transaction(stores,mode);let r;try{r=fn(t);}catch(e){t.abort();no(e);return;}t.oncomplete=()=>ok(r?.result);t.onabort=()=>no(t.error||new Error('Transaction annulée'));t.onerror=()=>no(t.error);});}
+ const read=(s,k)=>tx([s],'readonly',t=>t.objectStore(s).get(k));
+ const all=()=>tx(['missions'],'readonly',t=>t.objectStore('missions').getAll());
+ const photos=k=>tx(['photos'],'readonly',t=>t.objectStore('photos').index('mission').getAll(k));
+ const put=m=>tx(['missions'],'readwrite',t=>t.objectStore('missions').put(m));
+ function error(e){msg.textContent=e?.name==='QuotaExceededError'?'Stockage saturé : exportez puis supprimez une mission vérifiée.':(e?.message||'Erreur de stockage');status.textContent=msg.textContent;}
+ function button(label,fn){const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=()=>Promise.resolve().then(fn).catch(error);return b;}
+ function clear(){revision++;prepared=null;$('mission-share').disabled=true;$('mission-download').disabled=true;urls.forEach(URL.revokeObjectURL);urls=[];}
+ async function storage(){const e=await navigator.storage?.estimate?.();const p=await navigator.storage?.persisted?.();$('storage-info').textContent=e?`Stockage du site : ${size(e.usage||0)} / ${size(e.quota||0)} (quota estimé). ${p?'Persistant':'Non garanti'}.`:'Quota indisponible.';}
+ async function refresh(){const m=active&&await read('missions',active);if(!m)active=null;status.textContent=m?`${m.name} · ${m.count} photo(s)`:'Aucune mission ouverte.';}
+ async function render(){clear();const token=revision;const list=$('missions-list'), gallery=$('mission-gallery');list.replaceChildren();gallery.replaceChildren();const ms=await all();if(token!==revision)return;ms.sort((a,b)=>b.created-a.created);if(!ms.length)list.textContent='Aucune mission. Créez votre première mission.';for(const m of ms){const b=button(`${m.name} · ${m.count} photo(s) · ${size(m.bytes)}`,async()=>{selected=m.id;await render();});b.className='mission-row';b.setAttribute('aria-pressed',String(m.id===selected));const d=document.createElement('small');d.textContent=new Date(m.created).toLocaleString('fr-FR')+(m.id===active?' · En cours':'');b.append(d);list.append(b);}
+ const m=ms.find(x=>x.id===selected);$('mission-detail').hidden=!m;if(m){$('mission-heading').textContent=m.name;$('mission-prepare').disabled=!m.count;const ps=await photos(m.id);if(token!==revision)return;for(const p of ps.sort((a,b)=>a.created-b.created)){const b=button('',()=>{const u=URL.createObjectURL(p.file);const im=$('gallery-full');im.src=u;$('gallery-dialog').showModal();$('gallery-dialog').addEventListener('close',()=>{im.removeAttribute('src');URL.revokeObjectURL(u);},{once:true});});const im=document.createElement('img');const u=URL.createObjectURL(p.thumb||p.file);urls.push(u);im.src=u;im.loading='lazy';im.alt=p.file.name;b.append(im);const label=document.createElement('small');label.textContent=p.comment||p.file.name;b.append(label);gallery.append(b);}}await storage();await refresh();}
+ async function open(){selected=active;dialog.showModal();await render();}
+ $('missions-open').onclick=()=>open().catch(error);$('missions-header').onclick=()=>open().catch(error);$('mission-export').onclick=()=>open().catch(error);dialog.addEventListener('close',clear);
+ $('mission-form').onsubmit=async e=>{e.preventDefault();try{const name=$('mission-name').value.trim();if(!name)return;const m={id:id(),name,created:Date.now(),count:0,bytes:0};await put(m);active=selected=m.id;localStorage.setItem('ign-active-v2',active);$('mission-name').value='';await render();}catch(e){error(e);}};
+ $('mission-resume').onclick=async()=>{active=selected;localStorage.setItem('ign-active-v2',active);await refresh();dialog.close();};
+ $('mission-delete').onclick=async()=>{if(busy||!selected||!confirm('Supprimer définitivement cette mission et ses photos ? Vérifiez votre sauvegarde avant de continuer.'))return;try{const k=selected;await tx(['missions','photos'],'readwrite',t=>{t.objectStore('missions').delete(k);const r=t.objectStore('photos').index('mission').openCursor(k);r.onsuccess=()=>{const c=r.result;if(c){c.delete();c.continue();}};});if(active===k){active=null;localStorage.removeItem('ign-active-v2');}selected=null;await render();}catch(e){error(e);}};
+ $('storage-persist').onclick=async()=>{try{const p=await navigator.storage?.persist?.();msg.textContent=p?'Stockage persistant accordé.':'Chrome n’a pas accordé la persistance.';await storage();}catch(e){error(e);}};
+ $('mission-prepare').onclick=async()=>{if(busy)return;busy=true;const k=selected, token=revision;try{msg.textContent='Préparation du ZIP…';const m=await read('missions',k), ps=await photos(k);const name=m.name.replace(/[^\p{L}\p{N} _-]/gu,'-');const z=new JSZip(), folder=z.folder(`Mission-${name}`);ps.sort((a,b)=>a.created-b.created).forEach((p,i)=>folder.file(`${String(i+1).padStart(3,'0')}-${p.file.name}`,p.file));const blob=await z.generateAsync({type:'blob',compression:'STORE'});if(token!==revision)return;prepared=new File([blob],`Mission-${name}-${m.id.slice(0,8)}.zip`,{type:'application/zip'});$('mission-download').disabled=false;$('mission-share').disabled=!navigator.canShare?.({files:[prepared]});msg.textContent=`ZIP prêt (${size(prepared.size)}). ${$('mission-share').disabled?'Partage indisponible : téléchargez le ZIP.':'Choisissez OneDrive dans le menu de partage.'}`;}catch(e){error(e);}finally{busy=false;}};
+ $('mission-share').onclick=async()=>{if(!prepared)return;try{await navigator.share({files:[prepared]});msg.textContent='Partage terminé. Vérifiez le dépôt dans OneDrive avant de supprimer la mission.';}catch(e){if(e.name!=='AbortError')error(e);}};
+ $('mission-download').onclick=()=>{if(!prepared)return;const u=URL.createObjectURL(prepared),a=document.createElement('a');a.href=u;a.download=prepared.name;a.click();setTimeout(()=>URL.revokeObjectURL(u),30000);};
+ async function addPhoto(k,file,point){const bitmap=await createImageBitmap(file);let thumb;try{const c=document.createElement('canvas'),s=Math.min(1,320/Math.max(bitmap.width,bitmap.height));c.width=Math.max(1,Math.round(bitmap.width*s));c.height=Math.max(1,Math.round(bitmap.height*s));c.getContext('2d').drawImage(bitmap,0,0,c.width,c.height);thumb=await new Promise(r=>c.toBlob(r,'image/jpeg',.72));}finally{bitmap.close();}await tx(['missions','photos'],'readwrite',t=>{const ms=t.objectStore('missions'),r=ms.get(k);r.onsuccess=()=>{const m=r.result;if(!m){t.abort();return;}t.objectStore('photos').put({id:id(),mission:k,file,thumb,comment:point?.comment,created:Date.now()});m.count++;m.bytes+=file.size+(thumb?.size||0);ms.put(m);};});await refresh();}
+ try{active=localStorage.getItem('ign-active-v2');}catch{}refresh().catch(error);
+ return {currentId:()=>active,addPhoto};
 })();
