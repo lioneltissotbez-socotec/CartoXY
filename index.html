@@ -43,6 +43,8 @@ aside{overflow:auto;padding:21px 22px 26px;border-left:1px solid var(--line)}.po
 .reticle-art i{width:5px;height:5px}
 .card-actions{display:flex;align-items:center;gap:4px}
 .card-actions .photo-button{font-size:16px;padding:4px 7px;min-width:36px}
+#install-dialog{width:min(90vw,440px);border:1px solid var(--line);border-radius:12px;padding:16px;color:var(--ink)}
+#install-dialog::backdrop{background:#102e2aaa}
 #photo-dialog{width:min(94vw,560px);max-height:90dvh;border:1px solid var(--line);border-radius:12px;padding:16px;color:var(--ink)}
 #photo-dialog::backdrop{background:#102e2aaa}
 #photo-preview{width:100%;max-height:55dvh;object-fit:contain;display:block;margin:10px 0}
@@ -55,6 +57,7 @@ aside{overflow:auto;padding:21px 22px 26px;border-left:1px solid var(--line)}.po
 #home-link{color:inherit;text-decoration:none}
 #home-link:hover{text-decoration:underline;text-underline-offset:3px}
 #home-link:focus-visible{outline:2px solid #92e7c8;outline-offset:4px}
+#install[hidden]{display:none}
 #install{margin-left:auto;white-space:nowrap}
 @media(max-width:760px){
   body{height:100dvh;display:flex;flex-direction:column;overflow:hidden}
@@ -119,6 +122,11 @@ aside{overflow:auto;padding:21px 22px 26px;border-left:1px solid var(--line)}.po
 </nav>
 <p id="selection-status" role="status" class="sr-only"></p>
 <input id="camera-input" type="file" accept="image/*" capture="environment" hidden>
+<dialog id="install-dialog" aria-labelledby="install-title">
+  <h2 id="install-title">Installer l’application</h2>
+  <p id="install-help"></p>
+  <form method="dialog"><button type="submit">Fermer</button></form>
+</dialog>
 <dialog id="photo-dialog" aria-labelledby="photo-title">
   <h2 id="photo-title">Photo du point</h2>
   <p id="photo-status" role="status"></p>
@@ -129,6 +137,7 @@ aside{overflow:auto;padding:21px 22px 26px;border-left:1px solid var(--line)}.po
     <button id="photo-close" type="button">Fermer</button>
   </div>
 </dialog>
+<script src="./install.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/proj4@2.15.0/dist/proj4.js"></script>
@@ -495,11 +504,10 @@ function takePhoto(point) {
 }
 
 function pointQr(point) {
-  if (typeof qrcode !== 'function' || !/^https?:$/.test(location.protocol)) return null;
+  if (typeof qrcode !== 'function') return null;
   try {
-    const url = new URL(location.pathname, location.origin);
-    url.searchParams.set('lat', point.lat.toFixed(7));
-    url.searchParams.set('lon', point.lon.toFixed(7));
+    const coordinate = `${point.lon.toFixed(7)},${point.lat.toFixed(7)}`;
+    const url = new URL(`https://cartes.gouv.fr/explorer-les-cartes/?c=${coordinate}&z=18&p=${coordinate}&permalink=yes`);
     const qr = qrcode(0, 'M');
     qr.addData(url.href);
     qr.make();
@@ -612,30 +620,6 @@ photoDialog.addEventListener('close', () => {
   photoPreview.hidden = sharePhoto.hidden = downloadPhoto.hidden = true;
 });
 
-let installPrompt;
-const installButton = byId('install');
-window.addEventListener('beforeinstallprompt', event => {
-  event.preventDefault();
-  installPrompt = event;
-  installButton.hidden = false;
-});
-installButton.addEventListener('click', async () => {
-  const prompt = installPrompt;
-  if (!prompt) return;
-  installPrompt = undefined;
-  installButton.hidden = true;
-  try { await prompt.prompt(); }
-  catch { /* Le navigateur peut invalider une invite devenue obsolète. */ }
-});
-window.addEventListener('appinstalled', () => {
-  installPrompt = undefined;
-  installButton.hidden = true;
-});
-if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
-  navigator.serviceWorker.register('./sw.js').catch(error => {
-    console.warn('Installation PWA indisponible', error);
-  });
-}
 </script>
 </body>
 </html>

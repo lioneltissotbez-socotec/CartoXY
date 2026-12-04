@@ -1,17 +1,17 @@
 const prefix = `inspecteur-ign:${self.registration.scope}:`;
-const cacheName = `${prefix}v1`;
-const shell = ['./index.html', './manifest.webmanifest', './icons/icon-192.png',
+const cacheName = `${prefix}v2`;
+const shell = ['./index.html', './install.js', './manifest.webmanifest', './icons/icon-192.png',
   './icons/icon-512.png', './icons/icon-maskable-512.png', './icons/apple-touch-icon.png']
   .map(path => new URL(path, self.registration.scope).href);
 
 self.addEventListener('install', event => {
-  event.waitUntil(caches.open(cacheName).then(cache => cache.addAll(shell)));
+  event.waitUntil(caches.open(cacheName).then(cache => cache.addAll(shell.map(url => new Request(url, {cache: 'reload'})))));
 });
 
 self.addEventListener('activate', event => {
   event.waitUntil(caches.keys().then(keys => Promise.all(
     keys.filter(key => key.startsWith(prefix) && key !== cacheName).map(key => caches.delete(key))
-  )));
+  )).then(() => self.clients.claim()));
 });
 
 self.addEventListener('fetch', event => {
@@ -23,8 +23,6 @@ self.addEventListener('fetch', event => {
       return (await cache.match(shell[0])) || Response.error();
     }));
   } else if (shell.includes(request.url)) {
-    event.respondWith(caches.open(cacheName).then(async cache =>
-      (await cache.match(request)) || fetch(request)
-    ));
+    event.respondWith(fetch(request).catch(() => caches.match(request, {cacheName})));
   }
 });
